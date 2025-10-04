@@ -1,0 +1,311 @@
+// Power BI DAX Measures for Logistics KPI Dashboard
+// Copy these measures into your Power BI model
+
+// =============================================
+// CORE KPI MEASURES
+// =============================================
+
+// On-Time Delivery Rate
+On-Time Delivery Rate = 
+VAR TotalDelivered = 
+    CALCULATE(
+        COUNTROWS('vw_ShipmentKPIs'), 
+        'vw_ShipmentKPIs'[ActualDeliveryDate] <> BLANK()
+    )
+VAR OnTimeDelivered = 
+    CALCULATE(
+        COUNTROWS('vw_ShipmentKPIs'), 
+        'vw_ShipmentKPIs'[IsOnTime] = 1
+    )
+RETURN
+    IF(TotalDelivered > 0, DIVIDE(OnTimeDelivered, TotalDelivered, 0), 0)
+
+// Average Cost per Shipment
+Average Cost per Shipment = 
+AVERAGE('vw_ShipmentKPIs'[ShippingCost])
+
+// Total Shipping Cost
+Total Shipping Cost = 
+SUM('vw_ShipmentKPIs'[ShippingCost])
+
+// Exception Rate
+Exception Rate = 
+VAR TotalShipments = COUNTROWS('vw_ShipmentKPIs')
+VAR ExceptionShipments = 
+    CALCULATE(
+        COUNTROWS('vw_ShipmentKPIs'), 
+        'vw_ShipmentKPIs'[HasException] = 1
+    )
+RETURN
+    IF(TotalShipments > 0, DIVIDE(ExceptionShipments, TotalShipments, 0), 0)
+
+// Average Transit Days
+Average Transit Days = 
+AVERAGE('vw_ShipmentKPIs'[ActualTransitDays])
+
+// Average Transit Days Variance
+Average Transit Days Variance = 
+AVERAGE('vw_ShipmentKPIs'[ActualTransitDays]) - AVERAGE('vw_ShipmentKPIs'[EstimatedTransitDays])
+
+// Total Exception Cost
+Total Exception Cost = 
+SUM('vw_ShipmentKPIs'[CostImpact])
+
+// Monthly Shipments Count
+Monthly Shipments = 
+COUNTROWS('vw_ShipmentKPIs')
+
+// Monthly Revenue
+Monthly Revenue = 
+SUM('vw_ShipmentKPIs'[ShippingCost])
+
+// =============================================
+// ADVANCED PERFORMANCE MEASURES
+// =============================================
+
+// Carrier Performance Score (Composite)
+Carrier Performance Score = 
+VAR OnTimeWeight = 0.4
+VAR CostWeight = 0.3
+VAR ExceptionWeight = 0.3
+
+VAR OnTimeScore = [On-Time Delivery Rate]
+VAR CostScore = 
+    1 - DIVIDE([Average Cost per Shipment], 
+               CALCULATE([Average Cost per Shipment], ALL('vw_ShipmentKPIs')))
+VAR ExceptionScore = 1 - [Exception Rate]
+
+RETURN
+    OnTimeScore * OnTimeWeight + 
+    CostScore * CostWeight + 
+    ExceptionScore * ExceptionWeight
+
+// Customer Satisfaction Index
+Customer Satisfaction Index = 
+VAR OnTimeWeight = 0.6
+VAR ExceptionWeight = 0.4
+
+VAR OnTimeScore = [On-Time Delivery Rate]
+VAR ExceptionScore = 1 - [Exception Rate]
+
+RETURN
+    OnTimeScore * OnTimeWeight + ExceptionScore * ExceptionWeight
+
+// Cost Efficiency Ratio
+Cost Efficiency Ratio = 
+DIVIDE([Total Shipping Cost], [Monthly Shipments])
+
+// Service Level Performance
+Standard Service Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[ServiceLevel] = "Standard"
+)
+
+Express Service Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[ServiceLevel] = "Express"
+)
+
+Overnight Service Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[ServiceLevel] = "Overnight"
+)
+
+// =============================================
+// TIME-BASED MEASURES
+// =============================================
+
+// Previous Month Comparison
+On-Time Delivery Rate PM = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    DATEADD('vw_DateTable'[Date], -1, MONTH)
+)
+
+On-Time Delivery Rate Change = 
+[On-Time Delivery Rate] - [On-Time Delivery Rate PM]
+
+On-Time Delivery Rate Change % = 
+DIVIDE([On-Time Delivery Rate Change], [On-Time Delivery Rate PM], 0)
+
+// Year-over-Year Comparison
+On-Time Delivery Rate YOY = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    DATEADD('vw_DateTable'[Date], -1, YEAR)
+)
+
+On-Time Delivery Rate YOY Change = 
+[On-Time Delivery Rate] - [On-Time Delivery Rate YOY]
+
+// Rolling 3-Month Average
+On-Time Delivery Rate 3MA = 
+AVERAGEX(
+    DATESINPERIOD('vw_DateTable'[Date], MAX('vw_DateTable'[Date]), -3, MONTH),
+    [On-Time Delivery Rate]
+)
+
+// =============================================
+// EXCEPTION ANALYSIS MEASURES
+// =============================================
+
+// Exception Resolution Rate
+Exception Resolution Rate = 
+VAR TotalExceptions = 
+    CALCULATE(
+        COUNTROWS('vw_ShipmentKPIs'),
+        'vw_ShipmentKPIs'[HasException] = 1
+    )
+VAR ResolvedExceptions = 
+    CALCULATE(
+        COUNTROWS('vw_ShipmentKPIs'),
+        'vw_ShipmentKPIs'[HasException] = 1,
+        NOT(ISBLANK('vw_ShipmentKPIs'[ExceptionResolvedDate]))
+    )
+RETURN
+    IF(TotalExceptions > 0, DIVIDE(ResolvedExceptions, TotalExceptions, 0), 0)
+
+// Average Exception Resolution Time (Days)
+Average Exception Resolution Time = 
+AVERAGE('vw_ShipmentKPIs'[ExceptionResolutionDays])
+
+// Exception Cost Impact per Shipment
+Exception Cost per Shipment = 
+DIVIDE([Total Exception Cost], [Monthly Shipments])
+
+// =============================================
+// REGIONAL ANALYSIS MEASURES
+// =============================================
+
+// Regional Performance Index
+Regional Performance Index = 
+VAR OnTimeScore = [On-Time Delivery Rate]
+VAR ExceptionScore = 1 - [Exception Rate]
+VAR CostScore = 
+    1 - DIVIDE([Average Cost per Shipment], 
+               CALCULATE([Average Cost per Shipment], ALL('vw_ShipmentKPIs')))
+
+RETURN
+    (OnTimeScore + ExceptionScore + CostScore) / 3
+
+// West Region Performance
+West Region Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[Region] = "West"
+)
+
+// East Region Performance
+East Region Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[Region] = "East"
+)
+
+// Midwest Region Performance
+Midwest Region Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[Region] = "Midwest"
+)
+
+// South Region Performance
+South Region Performance = 
+CALCULATE(
+    [On-Time Delivery Rate],
+    'vw_ShipmentKPIs'[Region] = "South"
+)
+
+// =============================================
+// ALERT AND THRESHOLD MEASURES
+// =============================================
+
+// Performance Alert Status
+Performance Alert = 
+IF(
+    [On-Time Delivery Rate] < 0.85 || [Exception Rate] > 0.10,
+    "CRITICAL",
+    IF(
+        [On-Time Delivery Rate] < 0.90 || [Exception Rate] > 0.05,
+        "WARNING",
+        "GOOD"
+    )
+)
+
+// Cost Alert Status
+Cost Alert = 
+VAR AvgCost = [Average Cost per Shipment]
+VAR PreviousMonthCost = 
+    CALCULATE(
+        [Average Cost per Shipment],
+        DATEADD('vw_DateTable'[Date], -1, MONTH)
+    )
+VAR CostIncrease = AvgCost - PreviousMonthCost
+VAR CostIncreasePercent = DIVIDE(CostIncrease, PreviousMonthCost, 0)
+
+RETURN
+    IF(
+        CostIncreasePercent > 0.15,
+        "HIGH COST INCREASE",
+        IF(
+            CostIncreasePercent > 0.05,
+            "MODERATE INCREASE",
+            "NORMAL"
+        )
+    )
+
+// =============================================
+// UTILITY MEASURES
+// =============================================
+
+// Total Weight Shipped
+Total Weight Shipped = 
+SUM('vw_ShipmentKPIs'[Weight])
+
+// Average Weight per Shipment
+Average Weight per Shipment = 
+AVERAGE('vw_ShipmentKPIs'[Weight])
+
+// Total Volume Shipped
+Total Volume Shipped = 
+SUM('vw_ShipmentKPIs'[Volume])
+
+// Average Volume per Shipment
+Average Volume per Shipment = 
+AVERAGE('vw_ShipmentKPIs'[Volume])
+
+// Unique Customers
+Unique Customers = 
+DISTINCTCOUNT('vw_ShipmentKPIs'[CustomerID])
+
+// Unique Carriers Used
+Unique Carriers Used = 
+DISTINCTCOUNT('vw_ShipmentKPIs'[CarrierID])
+
+// =============================================
+// CONDITIONAL FORMATTING MEASURES
+// =============================================
+
+// Performance Status Color
+Performance Status Color = 
+SWITCH(
+    [Performance Alert],
+    "GOOD", "#2E8B57",      // Green
+    "WARNING", "#FFD700",    // Yellow
+    "CRITICAL", "#DC143C",   // Red
+    "#808080"               // Gray (default)
+)
+
+// Cost Status Color
+Cost Status Color = 
+SWITCH(
+    [Cost Alert],
+    "NORMAL", "#2E8B57",           // Green
+    "MODERATE INCREASE", "#FFD700", // Yellow
+    "HIGH COST INCREASE", "#DC143C", // Red
+    "#808080"                      // Gray (default)
+)
+
